@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kimuchu Wholesalers — Store</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <style>
+    :root { --accent:#0b6; --card:#fff; --muted:#667; --bg:#f5f6f8; }
+    *{box-sizing:border-box}
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:0;background:var(--bg);color:#111}
+    .wrap{max-width:1100px;margin:18px auto;padding:0 12px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+    h1{margin:0;font-size:1.2rem}
+    .top-right{display:flex;gap:10px;align-items:center}
+    #cartCount{background:#fff;padding:6px 10px;border-radius:999px;border:1px solid #eee;font-weight:700}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px;}
+    .card{background:var(--card);border-radius:10px;padding:12px;box-shadow:0 6px 18px rgba(12,14,25,0.06);display:flex;flex-direction:column;gap:10px}
+    .img-wrapper{height:160px;border-radius:8px;overflow:hidden;background:#eee;display:flex;align-items:center;justify-content:center}
+    .product-img{width:100%;height:100%;object-fit:cover;display:block}
+    h3{margin:0;font-size:1rem}
+    .price{font-weight:700;color:#222;margin:0}
+    .desc{color:var(--muted);font-size:.9rem;min-height:36px;margin:4px 0 0}
+    .actions{display:flex;justify-content:space-between;align-items:center;margin-top:auto}
+    button.add{background:var(--accent);border:0;color:#fff;padding:8px 10px;border-radius:8px;cursor:pointer}
+    .small{font-size:.88rem;color:var(--muted)}
+    .empty{padding:40px;text-align:center;color:var(--muted)}
+    @media (max-width:600px){ .img-wrapper{height:140px} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Kimuchu Wholesalers</h1>
+        <div class="small">Groceries & essentials — local prices, local love.</div>
+      </div>
+
+      <div class="top-right">
+        <a href="/cart.html" title="View cart">Cart <span id="cartCount">0</span></a>
+      </div>
+    </header>
+
+    <main>
+      <section id="catalog" aria-live="polite">
+        <div id="loading" class="small">Loading products…</div>
+        <div id="productList" class="grid" style="margin-top:12px"></div>
+        <div id="emptyMsg" class="empty" style="display:none">No products yet.</div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // FULL replacement: this uses your Render app URL (already live)
+    const API_BASE = 'https://kimuchu-ecommerce-backend.onrender.com/api/products';
+
+    // DOM
+    const productList = document.getElementById('productList');
+    const cartCount = document.getElementById('cartCount');
+    const loading = document.getElementById('loading');
+    const emptyMsg = document.getElementById('emptyMsg');
+
+    // Local cart helpers
+    function getCart(){
+      try { return JSON.parse(localStorage.getItem('cart') || '[]'); } catch { return []; }
+    }
+    function saveCart(cart){
+      localStorage.setItem('cart', JSON.stringify(cart));
+      cartCount.innerText = cart.reduce((s, it) => s + (it.qty || 0), 0);
+    }
+
+    function escapeHtml(s=''){ return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+    async function fetchProducts(){
+      loading.style.display = '';
+      emptyMsg.style.display = 'none';
+      try {
+        const res = await fetch(API_BASE);
+        if (!res.ok) throw new Error('Failed to load products: ' + res.status);
+        const data = await res.json();
+        renderProducts(data || []);
+      } catch (err) {
+        console.error('fetchProducts error', err);
+        productList.innerHTML = '<div class="empty">Failed to load products.</div>';
+      } finally {
+        loading.style.display = 'none';
+      }
+    }
+
+    function addToCart(product){
+      const cart = getCart();
+      const found = cart.find(i => String(i._id) === String(product._id));
+      if (found) found.qty = (found.qty || 0) + 1;
+      else cart.push({ _id: product._id, name: product.name, price: product.price, description: product.description, image: product.image, qty: 1 });
+      saveCart(cart);
+      alert('Added to cart ✅ — ' + product.name);
+    }
+
+    function renderProducts(items){
+      productList.innerHTML = '';
+      if (!items || items.length === 0) {
+        emptyMsg.style.display = '';
+        return;
+      }
+      emptyMsg.style.display = 'none';
+      items.forEach(p => {
+        const imgSrc = (p.image && p.image.length) ? p.image : '/test.jpg';
+        const el = document.createElement('article');
+        el.className = 'card';
+        el.innerHTML = `
+          <div class="img-wrapper">
+            <img class="product-img" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(p.name)}" onerror="this.src='/test.jpg'"/>
+          </div>
+          <h3>${escapeHtml(p.name)}</h3>
+          <p class="price">KES ${Number(p.price || 0).toFixed(2)}</p>
+          <p class="desc">${escapeHtml(p.description || '')}</p>
+          <div class="actions">
+            <div class="small">${escapeHtml(p.category || '')}</div>
+            <button class="add">Add to cart</button>
+          </div>
+        `;
+        const btn = el.querySelector('.add');
+        btn.addEventListener('click', () => addToCart(p));
+        productList.appendChild(el);
+      });
+    }
+
+    // init
+    window.addEventListener('DOMContentLoaded', () => {
+      saveCart(getCart()); // init cart count
+      fetchProducts();
+      window.addEventListener('cart:update', () => saveCart(getCart()));
+    });
+  </script>
+</body>
+</html>

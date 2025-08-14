@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Kimuchu — Cart</title>
+  <link rel="icon" href="/favicon.png" type="image/png">
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;margin:0;background:#f5f6f8;color:#111}
+    .wrap{max-width:900px;margin:24px auto;padding:12px}
+    h1{margin:0 0 12px 0}
+    .cart-item{background:#fff;border-radius:8px;padding:12px;margin-bottom:10px;box-shadow:0 6px 12px rgba(0,0,0,0.04);display:flex;gap:12px;align-items:center}
+    .cart-item img{width:100px;height:70px;object-fit:cover;border-radius:6px}
+    .cart-item .meta{flex:1}
+    .total{font-weight:700;margin-top:12px}
+    input[type="number"]{width:70px;padding:6px;border-radius:6px;border:1px solid #ddd}
+    #checkout{background:#0b6;color:#fff;border:0;padding:10px 14px;border-radius:8px;cursor:pointer;margin-top:12px}
+    label{display:block;margin-top:10px}
+    .small{color:#666;font-size:.9rem}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Your Cart</h1>
+    <div id="cartArea" aria-live="polite"></div>
+    <div id="status" class="small"></div>
+    <p class="small">If you prefer Cash on Delivery, write "COD" in the phone field.</p>
+    <p><a href="/index.html">← Back to store</a></p>
+  </div>
+
+  <script>
+    // FULL replacement — uses your Render backend orders endpoint
+    const ORDERS_BASE = 'https://kimuchu-ecommerce-backend.onrender.com/api/orders';
+
+    function getCart(){ try{ return JSON.parse(localStorage.getItem('cart')||'[]'); }catch{return [];} }
+    function saveCart(c){ localStorage.setItem('cart', JSON.stringify(c)); window.dispatchEvent(new Event('cart:update')); }
+
+    function escapeHtml(s=''){ return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+    async function createOrderOnServer(orderPayload) {
+      const res = await fetch(ORDERS_BASE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(orderPayload)
+      });
+      return res;
+    }
+
+    function render(){
+      const cart = getCart();
+      const area = document.getElementById('cartArea');
+      if (!area) return;
+      if(cart.length===0){ area.innerHTML = '<p>Your cart is empty.</p>'; return;}
+      let total = 0;
+      area.innerHTML = cart.map((it, idx) => {
+        total += it.qty * Number(it.price||0);
+        const img = it.image && it.image.length ? it.image : '/test.jpg';
+        return `
+        <div class="cart-item" data-idx="${idx}">
+          <img src="${escapeHtml(img)}" onerror="this.src='/test.jpg'"/>
+          <div class="meta">
+            <h3 style="margin:0">${escapeHtml(it.name)}</h3>
+            <p class="small">KES ${Number(it.price).toFixed(2)} × <input class="qty" type="number" min="1" value="${it.qty}" /></p>
+            <p class="small">${escapeHtml(it.description||'')}</p>
+            <button class="remove small">Remove</button>
+          </div>
+        </div>`;
+      }).join('') + `<hr/><p class="total">Total: KES ${total.toFixed(2)}</p>
+      <label>
+        Phone (for payment or COD)
+        <input id="buyerPhone" placeholder="2547XXXXXXXX" />
+      </label>
+      <button id="checkout">Proceed to Checkout (Create Order)</button>`;
+
+      // events
+      area.querySelectorAll('.qty').forEach((el,i) => el.addEventListener('change', e => {
+        const q = Math.max(1, parseInt(e.target.value)||1);
+        const cart2 = getCart();
+        cart2[i].qty = q;
+        saveCart(cart2); render();
+      }));
+      area.querySelectorAll('.remove').forEach((btn,i) => btn.addEventListener('click', () => {
+        const cart2 = getCart();
+        cart2.splice(i,1); saveCart(cart2); render();
+      }));
+
+      document.getElementById('checkout').addEventListener('click', async ()=> {
+        const phone = document.getElementById('buyerPhone').value.trim();
+        if (!phone) {
+          alert('Please enter your phone number (e.g. 2547XXXXXXXX), or "COD" for Cash on Delivery.');
+          return;
+        }
+        const cart = getCart();
+        const order = {
+          items: cart.map(it => ({ productId: it._id, name: it.name, price: Number(it.price), qty: it.qty })),
+          total: cart.reduce((s,it) => s + (Number(it.price||0) * it.qty), 0),
+          phone
+        };
+
+        try {
+          const resp = await createOrderOnServer(order);
+          if (!resp.ok) {
+            const txt = await resp.text().catch(()=>null);
+            throw new Error(txt || 'Server error creating order');
+          }
+          const data = await resp.json();
+          // clear cart and notify
+          localStorage.removeItem('cart');
+          window.dispatchEvent(new Event('cart:update'));
+          alert('Order created. Order ID: ' + (data.orderId || (data.order && data.order._id) || 'unknown'));
+          // optionally redirect to a confirmation page
+          // window.location.href = '/order-confirmation.html?id=' + (data.orderId || data.order._id)
+          render();
+        } catch (err) {
+          console.error('Checkout error', err);
+          alert('Failed to create order: ' + (err.message || 'Unknown error'));
+        }
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', render);
+    window.addEventListener('cart:update', render);
+  </script>
+</body>
+</html>

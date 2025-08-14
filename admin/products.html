@@ -1,0 +1,96 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Admin — Create Product</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;padding:18px;background:#f7f7fb}
+    .card{background:#fff;padding:16px;border-radius:10px;max-width:720px;margin:0 auto;box-shadow:0 6px 18px rgba(12,14,25,.06)}
+    input,textarea{width:100%;padding:8px;margin:8px 0;border-radius:8px;border:1px solid #e6e9ef}
+    label{font-weight:600}
+    button{background:#0b6;padding:8px 12px;border-radius:8px;border:0;color:#fff;cursor:pointer}
+    .small{font-size:0.9rem;color:#666}
+    button.ghost{background:transparent;border:1px solid #e6e9ef;color:#333;padding:6px 8px;border-radius:8px}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Create Product</h2>
+    <p class="small">Fill name & price. Choose an image to upload (Cloudinary/local fallback).</p>
+
+    <form id="createProductForm" enctype="multipart/form-data">
+      <label>Name</label>
+      <input name="name" placeholder="Product name" required />
+
+      <label>Price (KES)</label>
+      <input name="price" type="number" step="0.01" placeholder="e.g. 150.00" required />
+
+      <label>Category</label>
+      <input name="category" placeholder="Category (optional)" />
+
+      <label>Description</label>
+      <textarea name="description" rows="4" placeholder="Description (optional)"></textarea>
+
+      <label>Image</label>
+      <input type="file" name="image" accept="image/*" />
+
+      <div style="margin-top:12px;">
+        <button type="submit">Create Product</button>
+        <button type="button" id="backBtn" class="ghost" style="margin-left:8px">Back to Orders</button>
+      </div>
+    </form>
+
+    <hr/>
+    <div id="log" class="small"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById('createProductForm');
+    const log = document.getElementById('log');
+    const api = '/api/products';
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      log.innerText = 'Uploading...';
+
+      try {
+        const fd = new FormData(form);
+        const res = await fetch(api, {
+          method: 'POST',
+          body: fd,
+          credentials: 'same-origin'
+        });
+
+        // Read body exactly once as text, then try parse JSON
+        const raw = await res.text();
+        let body;
+        try { body = JSON.parse(raw); } catch (err) { body = raw; }
+
+        console.log('create product status', res.status, body);
+
+        if (!res.ok) {
+          const msg = (body && body.message) ? body.message : (typeof body === 'string' ? body : JSON.stringify(body));
+          log.innerText = 'Error: ' + msg;
+          alert('Create failed: ' + msg);
+          return;
+        }
+
+        // server returns { message: 'Product created', product }
+        const created = body && body.product ? body.product : body;
+        const shownName = created && created.name ? created.name : JSON.stringify(body);
+        alert('Product created: ' + shownName);
+        window.location.reload();
+      } catch (err) {
+        console.error('create product fetch error', err);
+        alert('Create failed: ' + err.message);
+        log.innerText = 'Network or server error: ' + err.message;
+      }
+    });
+
+    document.getElementById('backBtn').addEventListener('click', () => {
+      location.href = '/admin/orders.html';
+    });
+  </script>
+</body>
+</html>
